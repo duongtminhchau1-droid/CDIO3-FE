@@ -1,6 +1,6 @@
 'use client';
 import { DollarSign, TrendingUp, Users, Download, Calculator } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { Card } from "./ui/card";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
@@ -15,7 +15,24 @@ import { Label } from "./ui/label";
 import { Input } from "./ui/input";
 
 type SalaryStatus = "pending" | "calculated" | "approved" | "paid";
+interface SalaryDashboardResponse {
+    totalNet: number;
+    avgNet: number;
+    pending: number;
+    count: number;
+}
 
+interface SalaryListResponse {
+    id: number;
+    employeeId: number;
+    month: number;
+    year: number;
+    salaryBase: number;
+    bonus: number;
+    deductions: number;
+    totalSalary: number;
+    status: string;
+}
 interface SalaryItem {
     id: number;
     employeeId: string;
@@ -115,236 +132,249 @@ export function Salary() {
                 return <Badge>-</Badge>;
         }
     };
+const API_BASE = "https://localhost:7258/api/admin/salary";
 
-    const [selectedMonth, setSelectedMonth] = useState("2026-01");
-    const [filterStatus, setFilterStatus] = useState<"all" | SalaryStatus>("all");
+const [selectedMonth, setSelectedMonth] = useState("2026-01");
+const [filterStatus, setFilterStatus] = useState<"all" | SalaryStatus>("all");
 
-    const [showCalculateDialog, setShowCalculateDialog] = useState(false);
-    const [showDetailDialog, setShowDetailDialog] = useState(false);
-    const [showApproveDialog, setShowApproveDialog] = useState(false);
+const [dashboard, setDashboard] = useState<SalaryDashboardResponse | null>(null);
+const [salaryData, setSalaryData] = useState<SalaryListResponse[]>([]);
+const [salaryView, setSalaryView] = useState<SalaryItem[]>([]);
+const [loading, setLoading] = useState(false);
 
-    const [selectedEmployee, setSelectedEmployee] = useState<SalaryItem | null>(null);
+const [showCalculateDialog, setShowCalculateDialog] = useState(false);
+const [showDetailDialog, setShowDetailDialog] = useState(false);
+const [showApproveDialog, setShowApproveDialog] = useState(false);
 
-    const [salaryData, setSalaryData] = useState<SalaryItem[]>([
-        {
-            id: 1,
-            employeeId: "NV001",
-            name: "Nguyễn Văn A",
-            department: "IT",
-            position: "Senior Developer",
-            month: "2026-01",
-            baseSalary: 20000000,
-            mealAllowance: 1000000,
-            transportAllowance: 500000,
-            phoneAllowance: 300000,
-            housingAllowance: 2000000,
-            standardDays: 22,
-            workDays: 22,
-            overtimeHours: 20,
-            overtimeRate: 1.5,
-            kpiBonus: 3000000,
-            projectBonus: 2000000,
-            holidayBonus: 0,
-            socialInsurance: 1600000,
-            healthInsurance: 300000,
-            unemploymentInsurance: 200000,
-            personalIncomeTax: 2500000,
-            advancePayment: 5000000,
-            penalties: 0,
-            status: "paid",
-            calculatedDate: "2026-01-25",
-            approvedDate: "2026-01-26",
-            paidDate: "2026-01-28",
-        },
-        {
-            id: 2,
-            employeeId: "NV002",
-            name: "Trần Thị B",
-            department: "HR",
-            position: "HR Manager",
-            month: "2026-01",
-            baseSalary: 25000000,
-            mealAllowance: 1000000,
-            transportAllowance: 500000,
-            phoneAllowance: 500000,
-            housingAllowance: 3000000,
-            standardDays: 22,
-            workDays: 22,
-            overtimeHours: 10,
-            overtimeRate: 1.5,
-            kpiBonus: 4000000,
-            projectBonus: 0,
-            holidayBonus: 0,
-            socialInsurance: 2000000,
-            healthInsurance: 375000,
-            unemploymentInsurance: 250000,
-            personalIncomeTax: 3800000,
-            advancePayment: 10000000,
-            penalties: 0,
-            status: "approved",
-            calculatedDate: "2026-01-25",
-            approvedDate: "2026-01-26",
-        },
-        {
-            id: 3,
-            employeeId: "NV003",
-            name: "Lê Văn C",
-            department: "IT",
-            position: "Team Lead",
-            month: "2026-01",
-            baseSalary: 30000000,
-            mealAllowance: 1000000,
-            transportAllowance: 800000,
-            phoneAllowance: 500000,
-            housingAllowance: 3000000,
-            standardDays: 22,
-            workDays: 22,
-            overtimeHours: 15,
-            overtimeRate: 1.5,
-            kpiBonus: 5000000,
-            projectBonus: 3000000,
-            holidayBonus: 0,
-            socialInsurance: 2400000,
-            healthInsurance: 450000,
-            unemploymentInsurance: 300000,
-            personalIncomeTax: 5200000,
-            advancePayment: 8000000,
-            penalties: 0,
-            status: "calculated",
-            calculatedDate: "2026-01-25",
-        },
-        {
-            id: 4,
-            employeeId: "NV004",
-            name: "Phạm Thị D",
-            department: "Marketing",
-            position: "Marketing Executive",
-            month: "2026-01",
-            baseSalary: 12000000,
-            mealAllowance: 800000,
-            transportAllowance: 500000,
-            phoneAllowance: 300000,
-            housingAllowance: 0,
-            standardDays: 22,
-            workDays: 20,
-            overtimeHours: 0,
-            overtimeRate: 1.5,
-            kpiBonus: 1500000,
-            projectBonus: 1000000,
-            holidayBonus: 0,
-            socialInsurance: 960000,
-            healthInsurance: 180000,
-            unemploymentInsurance: 120000,
-            personalIncomeTax: 800000,
-            advancePayment: 3000000,
-            penalties: 500000,
-            // trừ lương do nghỉ không phép (bạn có thể chỉnh công thức/giá trị tùy nghiệp vụ)
-            salaryDeduction: 500000,
-            status: "calculated",
-            calculatedDate: "2026-01-25",
-        },
-        {
-            id: 5,
-            employeeId: "NV005",
-            name: "Hoàng Văn E",
-            department: "Sales",
-            position: "Sales Manager",
-            month: "2026-01",
-            baseSalary: 18000000,
-            mealAllowance: 1000000,
-            transportAllowance: 1000000,
-            phoneAllowance: 500000,
-            housingAllowance: 2000000,
-            standardDays: 22,
-            workDays: 22,
-            overtimeHours: 25,
-            overtimeRate: 1.5,
-            kpiBonus: 6000000,
-            projectBonus: 0,
-            holidayBonus: 0,
-            socialInsurance: 1440000,
-            healthInsurance: 270000,
-            unemploymentInsurance: 180000,
-            personalIncomeTax: 3500000,
-            advancePayment: 5000000,
-            penalties: 0,
-            status: "pending",
-        },
-        {
-            id: 6,
-            employeeId: "NV006",
-            name: "Vũ Thị F",
-            department: "Finance",
-            position: "Accountant",
-            month: "2026-01",
-            baseSalary: 15000000,
-            mealAllowance: 800000,
-            transportAllowance: 500000,
-            phoneAllowance: 300000,
-            housingAllowance: 1500000,
-            standardDays: 22,
-            workDays: 22,
-            overtimeHours: 8,
-            overtimeRate: 1.5,
-            kpiBonus: 2000000,
-            projectBonus: 0,
-            holidayBonus: 0,
-            socialInsurance: 1200000,
-            healthInsurance: 225000,
-            unemploymentInsurance: 150000,
-            personalIncomeTax: 1800000,
-            advancePayment: 3000000,
-            penalties: 0,
-            status: "pending",
-        },
-    ]);
+const [selectedEmployee, setSelectedEmployee] = useState<SalaryItem | null>(null);
 
-    const monthData = useMemo(
-        () => salaryData.filter((x) => x.month === selectedMonth),
-        [salaryData, selectedMonth]
-    );
+// convert YYYY-MM -> month/year
+const getMonthYear = () => {
+    const [year, month] = selectedMonth.split("-");
+    return { month: Number(month), year: Number(year) };
+};
 
-    const filteredData = useMemo(() => {
-        const base = monthData;
-        if (filterStatus === "all") return base;
-        return base.filter((x) => x.status === filterStatus);
-    }, [monthData, filterStatus]);
+// map status FE -> BE
+const mapStatusToBE = (status: SalaryStatus) => {
+    switch (status) {
+        case "pending":
+            return "Chưa tính";
+        case "calculated":
+            return "Chờ duyệt";
+        case "approved":
+            return "Chờ thanh toán";
+        case "paid":
+            return "Đã thanh toán";
+        default:
+            return "";
+    }
+};
 
-    const stats = useMemo(() => {
-        const list = monthData;
-        const totalNet = list.reduce((sum, x) => sum + calcNet(x), 0);
-        const avgNet = list.length ? totalNet / list.length : 0;
-        const totalBonus = list.reduce((sum, x) => sum + calcBonuses(x), 0);
-        const needProcessCount = list.filter((x) => x.status !== "paid").length;
+// map status BE -> FE
+const mapStatusFromBE = (status: string): SalaryStatus => {
+    switch (status) {
+        case "Chưa tính":
+            return "pending";
+        case "Chờ duyệt":
+            return "calculated";
+        case "Chờ thanh toán":
+            return "approved";
+        case "Đã thanh toán":
+            return "paid";
+        default:
+            return "pending";
+    }
+};
+const toSalaryItem = (x: SalaryListResponse): SalaryItem => {
+    // NOTE: BE hiện chưa trả name/department/position => tạm hiển thị theo format NVxxx
+    // Nếu sau này BE trả thêm, chỉ cần thay các field dưới đây.
+    const code = `NV${String(x.employeeId).padStart(3, "0")}`;
 
-        return {
-            totalNet,
-            avgNet,
-            totalBonus,
-            needProcessCount,
-            employeeCount: list.length,
-        };
-    }, [monthData]);
+    // Tạo mock department/position để UI không bị lệch cột
+    // (Bạn có thể thay bằng mapping thật nếu có Employee API)
+    const department = "—";
+    const position = "—";
 
-    const handleViewDetail = (employee: SalaryItem) => {
-        setSelectedEmployee(employee);
-        setShowDetailDialog(true);
+    // UI cũ dùng month dạng YYYY-MM
+    const monthStr = `${x.year}-${String(x.month).padStart(2, "0")}`;
+
+    // UI cũ tính totalIncome/net theo SalaryItem
+    // Nhưng BE đã có totalSalary => ta gán baseSalary=salaryBase,
+    // bonus vào kpiBonus để “Tổng thưởng” không bị 0
+    // Các khoản còn lại = 0 để công thức không NaN
+    return {
+        id: x.id,
+        employeeId: code,
+        name: code,
+        department,
+        position,
+        month: monthStr,
+
+        baseSalary: Number(x.salaryBase ?? 0),
+
+        mealAllowance: 0,
+        transportAllowance: 0,
+        phoneAllowance: 0,
+        housingAllowance: 0,
+
+        standardDays: 22,
+        workDays: 22,
+        overtimeHours: 0,
+        overtimeRate: 1.5,
+
+        kpiBonus: Number(x.bonus ?? 0),
+        projectBonus: 0,
+        holidayBonus: 0,
+
+        socialInsurance: 0,
+        healthInsurance: 0,
+        unemploymentInsurance: 0,
+        personalIncomeTax: 0,
+        advancePayment: 0,
+        penalties: 0,
+
+        status: mapStatusFromBE(x.status),
+        calculatedDate: undefined,
+        approvedDate: undefined,
+        paidDate: undefined,
     };
+};
+// helper: fetch kèm token
+const fetchWithAuth = (url: string, options: RequestInit = {}) => {
+    const token = localStorage.getItem("token");
+    return fetch(url, {
+        ...options,
+        headers: {
+            ...(options.headers ?? {}),
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+        },
+    });
+};
 
-    const handleExportReport = () => {
-        const totalNet = filteredData.reduce((sum, x) => sum + calcNet(x), 0);
-        const avgNet = filteredData.length ? totalNet / filteredData.length : 0;
+// LOAD DATA
+const fetchData = async () => {
+    try {
+        setLoading(true);
 
-        alert(
-            `Đang xuất báo cáo lương tháng ${selectedMonth}...\n\n` +
-            `Tổng: ${filteredData.length} nhân viên\n` +
-            `Tổng chi (Net): ${formatCurrency(totalNet)}\n` +
-            `Lương TB (Net): ${formatCurrency(avgNet)}`
-        );
+        const { month, year } = getMonthYear();
+
+        // Dashboard
+        const dashRes = await fetchWithAuth(`${API_BASE}/dashboard?month=${month}&year=${year}`);
+        if (!dashRes.ok) {
+            console.error("Dashboard error:", dashRes.status, await dashRes.text());
+            setDashboard(null);
+            setSalaryData([]);
+            return;
+        }
+        const dashData: SalaryDashboardResponse = await dashRes.json();
+        setDashboard(dashData);
+
+        // List
+        const statusParam =
+            filterStatus === "all"
+                ? ""
+                : `&status=${encodeURIComponent(mapStatusToBE(filterStatus))}`;
+
+        const listRes = await fetchWithAuth(`${API_BASE}?month=${month}&year=${year}${statusParam}`);
+        if (!listRes.ok) {
+            console.error("List error:", listRes.status, await listRes.text());
+            setSalaryData([]);
+            return;
+        }
+        const listData: SalaryListResponse[] = await listRes.json();
+        setSalaryData(listData);
+        setSalaryView(listData.map(toSalaryItem));
+    } catch (err) {
+        console.error("fetchData error:", err);
+    } finally {
+        setLoading(false);
+    }
+};
+
+useEffect(() => {
+    fetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [selectedMonth, filterStatus]);
+
+// monthData đúng kiểu number month/year
+const { month, year } = getMonthYear();
+
+const monthData = useMemo(
+    () => salaryView.filter((x) => x.month === selectedMonth),
+    [salaryView, selectedMonth]
+);
+// filterStatus là FE enum => phải map từ BE
+
+const filteredData = useMemo(() => {
+    if (filterStatus === "all") return monthData;
+    return monthData.filter((x) => x.status === filterStatus);
+}, [monthData, filterStatus]);
+
+
+// stats: SalaryListResponse dùng totalSalary/bonus (không dùng calcNet/calcBonuses của SalaryItem nữa)
+const stats = useMemo(() => {
+    const list = monthData;
+
+    const totalNet = list.reduce((sum, x) => sum + (x.totalSalary ?? 0), 0);
+    const avgNet = list.length ? totalNet / list.length : 0;
+    const totalBonus = list.reduce((sum, x) => sum + (x.bonus ?? 0), 0);
+
+    const needProcessCount = list.filter((x) => mapStatusFromBE(x.status) !== "paid").length;
+
+    return {
+        totalNet,
+        avgNet,
+        totalBonus,
+        needProcessCount,
+        employeeCount: list.length,
     };
+}, [monthData]);
 
-    const handleCalculateSalary = () => setShowCalculateDialog(true);
+// ACTIONS (POST) - bỏ credentials include, dùng Bearer token
+const handleCalculateSalary = async () => {
+    try {
+        const { month, year } = getMonthYear();
+        const res = await fetchWithAuth(`${API_BASE}/calculate?month=${month}&year=${year}`, {
+            method: "POST",
+        });
 
+        if (!res.ok) {
+            console.error("Calculate error:", res.status, await res.text());
+            return;
+        }
+
+        await fetchData();
+    } catch (e) {
+        console.error(e);
+    }
+};
+
+const handleApprove = async (id: number) => {
+    try {
+        const res = await fetchWithAuth(`${API_BASE}/${id}/approve`, { method: "POST" });
+        if (!res.ok) {
+            console.error("Approve error:", res.status, await res.text());
+            return;
+        }
+        await fetchData();
+    } catch (e) {
+        console.error(e);
+    }
+};
+
+const handlePay = async (id: number) => {
+    try {
+        const res = await fetchWithAuth(`${API_BASE}/${id}/pay`, { method: "POST" });
+        if (!res.ok) {
+            console.error("Pay error:", res.status, await res.text());
+            return;
+        }
+        await fetchData();
+    } catch (e) {
+        console.error(e);
+    }
+};
     const handleConfirmCalculate = () => {
         // Chỉ chuyển những nhân viên status pending của tháng đang chọn sang calculated
         const pendingInMonth = monthData.filter((x) => x.status === "pending");
@@ -426,7 +456,17 @@ export function Salary() {
             `Tháng: ${employee.month}`
         );
     };
+const handleExportReport = () => {
+    const totalNet = filteredData.reduce((sum, x) => sum + (x.totalSalary ?? 0), 0);
+    const avgNet = filteredData.length ? totalNet / filteredData.length : 0;
 
+    alert(
+        `Đang xuất báo cáo lương tháng ${selectedMonth}...\n\n` +
+        `Tổng: ${filteredData.length} nhân viên\n` +
+        `Tổng chi (Net): ${formatCurrency(totalNet)}\n` +
+        `Lương TB (Net): ${formatCurrency(avgNet)}`
+    );
+};
     return (
         <div className="space-y-5 text-[13px]">
             {/* Header */}
@@ -567,9 +607,7 @@ export function Salary() {
                                 <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 uppercase">
                                     Tổng thu nhập
                                 </th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 uppercase">
-                                    Thực nhận (Net)
-                                </th>
+                               
                                 <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 uppercase">
                                     Trạng thái
                                 </th>
@@ -580,84 +618,52 @@ export function Salary() {
                         </thead>
 
                         <tbody className="divide-y divide-gray-200">
-                            {filteredData.map((item) => {
-                                const totalIncome = calcTotalIncome(item);
-                                const net = calcNet(item);
-                                const bonuses = calcBonuses(item);
+                        {filteredData.map((item) => {
+                            const feStatus = mapStatusFromBE(item.status);
+                            
+    return (
+        <tr key={item.id}>
+            <td className="px-4 py-2">{item.id}</td>
 
-                                return (
-                                    <tr key={item.id} className="hover:bg-gray-50 transition-colors">
-                                        <td className="px-4 py-2 text-sm font-medium text-gray-900">{item.id}</td>
+            <td className="px-4 py-2">
+                NV{item.employeeId}
+            </td>
 
-                                        <td className="px-4 py-2">
-                                            <div className="flex items-center gap-3">
-                                                <div className="size-10 shrink-0 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center text-white font-semibold">
-                                                    {item.name.charAt(0)}
-                                                </div>
-                                                <div className="flex flex-col">
-                                                    <span className="text-sm font-medium">{item.name}</span>
-                                                    <span className="text-xs text-gray-500">
-                                                        {item.employeeId} • {item.position}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </td>
+            <td className="px-4 py-2">
+                {item.month}/{item.year}
+            </td>
 
-                                        <td className="px-4 py-2 text-sm text-gray-700">{item.department}</td>
+            <td className="px-4 py-2">
+                {formatCurrency(item.salaryBase)}
+            </td>
 
-                                        <td className="px-4 py-2 text-sm text-gray-900">
-                                            {formatCurrency(item.baseSalary)}
-                                        </td>
+            <td className="px-4 py-2 text-green-600">
+                +{formatCurrency(item.bonus)}
+            </td>
 
-                                        <td className="px-4 py-2 text-sm text-green-600 font-medium">
-                                            +{formatCurrency(bonuses)}
-                                        </td>
+            <td className="px-4 py-2 font-bold">
+                {formatCurrency(item.totalSalary)}
+            </td>
 
-                                        <td className="px-4 py-2 text-sm font-bold text-gray-900">
-                                            {formatCurrency(totalIncome)}
-                                        </td>
+            <td className="px-4 py-2">
+                {getStatusBadge(feStatus)}
+            </td>
 
-                                        <td className="px-4 py-2 text-sm font-bold text-emerald-700">
-                                            {formatCurrency(net)}
-                                        </td>
+            <td className="px-4 py-2 flex gap-2">
+                {feStatus === "calculated" && (
+                    <Button size="sm" onClick={() => handleApprove(item.id)}>
+                        Duyệt
+                    </Button>
+                )}
 
-                                        <td className="px-4 py-2">{getStatusBadge(item.status)}</td>
-
-                                        <td className="px-4 py-2">
-                                            <div className="flex justify-end gap-2">
-                                                <Button size="sm" variant="outline" onClick={() => handleViewDetail(item)}>
-                                                    Chi tiết
-                                                </Button>
-
-                                                {item.status === "calculated" && (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="outline"
-                                                        onClick={() => handleApproveSalary(item)}
-                                                    >
-                                                        Duyệt
-                                                    </Button>
-                                                )}
-
-                                                {item.status === "approved" && (
-                                                    <Button size="sm" variant="outline" onClick={() => handlePaySalary(item)}>
-                                                        Thanh toán
-                                                    </Button>
-                                                )}
-
-                                                {item.status === "paid" && (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="outline"
-                                                        onClick={() => handleSendPayslip(item)}
-                                                    >
-                                                        Gửi phiếu lương
-                                                    </Button>
-                                                )}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                );
+                {feStatus === "approved" && (
+                    <Button size="sm" onClick={() => handlePay(item.id)}>
+                        Thanh toán
+                    </Button>
+                )}
+            </td>
+        </tr>
+    );   
                             })}
 
                             {filteredData.length === 0 && (

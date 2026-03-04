@@ -37,29 +37,52 @@ export function Login({ onLogin }: LoginProps) {
     setParticles(generated);
   }, []);
 
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleLogin = async (e: React.FormEvent) => {
+  e.preventDefault();
 
-    if (!email || !password) {
-      return;
+  if (!email || !password) return;
+
+  setIsLoading(true);
+
+  try {
+    const response = await fetch(
+      "https://localhost:7258/api/admin/auth/login",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          username: email,
+          password: password,
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Login failed");
     }
 
-    setIsLoading(true);
+    const data = await response.json();
 
-    // Simulate API call
-    setTimeout(() => {
-      // Admin login
-      if (email === 'admin@company.com' && password === 'admin123') {
-        onLogin('admin');
-      }
-      // Employee login
-      else if (email === 'employee@company.com' && password === 'emp123') {
-        onLogin('employee');
-      } else {
-        setIsLoading(false);
-      }
-    }, 800);
-  };
+    console.log("Login success:", data);
+    // Lưu token nếu backend trả JWT
+    localStorage.setItem("token", data.token);
+
+    // Điều hướng theo role (backend nên trả role)
+    if (data.role === "ADMIN") {
+      onLogin("admin");
+    } else {
+      onLogin("employee");
+    }
+
+  } catch (error) {
+    console.error(error);
+    alert("Sai tài khoản hoặc mật khẩu");
+  } finally {
+    setIsLoading(false);
+  }
+};
 
   const handleQuickLogin = (role: 'admin' | 'employee') => {
     setSelectedRole(role);
