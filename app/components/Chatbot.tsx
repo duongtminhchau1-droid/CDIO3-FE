@@ -1,12 +1,11 @@
 'use client';
 
-import { Send, Bot, User, Sparkles, Clock, TrendingUp } from 'lucide-react';
+import { Send, Bot, User, Sparkles, Clock, Trash2, Plus } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import { Card } from './ui/card';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Badge } from './ui/badge';
-import { Trash2 } from 'lucide-react';
 import { chatWithBot, fetchChatHistory, fetchSessions, deleteSession } from '@/services/chatbot';
 
 interface Message {
@@ -23,14 +22,31 @@ interface SessionItem {
   last_message?: string;
 }
 
+const BOT_GREETING =
+  'Xin chào! Tôi là HR Assistant, trợ lý ảo của hệ thống HRM. Tôi có thể giúp gì cho bạn hôm nay? 😊';
+
+const getCurrentTime = () =>
+  new Date().toLocaleTimeString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+const makeId = () => Date.now() + Math.floor(Math.random() * 1000);
+
+const createBotMessage = (text: string): Message => ({
+  id: makeId(),
+  text,
+  sender: 'bot',
+  time: getCurrentTime(),
+});
 
 export function Chatbot() {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 1,
-      text: 'Xin chào! Tôi là HR Assistant, trợ lý ảo của hệ thống HRM. Tôi có thể giúp gì cho bạn hôm nay? 😊',
+      text: BOT_GREETING,
       sender: 'bot',
-      time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+      time: getCurrentTime(),
     },
   ]);
 
@@ -43,7 +59,7 @@ export function Chatbot() {
   const [creatingSession, setCreatingSession] = useState(false);
 
   const USER_ID = 3; // TODO: sau này lấy từ login/JWT
-  const API_BASE = 'http://localhost:8000';
+  const API_BASE = 'https://chatbotfastapi-production-650d.up.railway.app';
 
   const handleDeleteSession = async (sid: number) => {
     const ok = confirm(`Xóa Session #${sid}? (Sẽ mất toàn bộ lịch sử)`);
@@ -53,19 +69,13 @@ export function Chatbot() {
       await deleteSession(USER_ID, sid);
       const list = await loadSessions();
 
-      // nếu đang mở đúng session bị xóa -> chuyển sang session gần nhất hoặc reset
       if (sessionId === sid) {
         if (list.length > 0) {
           await selectSession(list[0].session_id);
         } else {
           setSessionId(null);
           setMessages([
-            {
-              id: Date.now(),
-              text: 'Đã xóa. Bạn có thể bấm "Chat mới" để bắt đầu 😊',
-              sender: 'bot',
-              time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-            },
+            createBotMessage('Đã xóa. Bạn có thể bấm "Chat mới" để bắt đầu 😊'),
           ]);
         }
       }
@@ -75,16 +85,14 @@ export function Chatbot() {
     }
   };
 
-
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   };
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, isTyping]);
+  }, [messages]);
 
-  // ====== helper: tạo session chắc chắn ======
   const createSession = async (): Promise<number> => {
     setCreatingSession(true);
     try {
@@ -96,11 +104,12 @@ export function Chatbot() {
         const txt = await res.text();
         throw new Error(`Create session failed: ${res.status} ${txt}`);
       }
-
-      const data = await res.json();
+const data = await res.json();
 
       if (!data?.session_id) {
-        throw new Error(`Create session response missing session_id: ${JSON.stringify(data)}`);
+        throw new Error(
+          `Create session response missing session_id: ${JSON.stringify(data)}`
+        );
       }
 
       const sid = Number(data.session_id);
@@ -111,7 +120,6 @@ export function Chatbot() {
     }
   };
 
-  // ====== helper: load list session ======
   const loadSessions = async (): Promise<SessionItem[]> => {
     try {
       const list = await fetchSessions(USER_ID);
@@ -124,34 +132,22 @@ export function Chatbot() {
     }
   };
 
-
-  // ====== INIT: tạo session mới khi vào trang (1 lần) + load session list ======
   useEffect(() => {
     const init = async () => {
       const list = await loadSessions();
 
-      // ✅ Nếu có session thì mở session gần nhất (list đã sort DESC từ backend)
       if (list.length > 0) {
         await selectSession(list[0].session_id);
         return;
       }
 
-      // ✅ Không có session nào: chỉ hiện lời chào, chờ user bấm "Chat mới" hoặc gửi tin nhắn
       setSessionId(null);
-      setMessages([
-        {
-          id: Date.now(),
-          text: 'Xin chào! Tôi là HR Assistant, trợ lý ảo của hệ thống HRM. Tôi có thể giúp gì cho bạn hôm nay? 😊',
-          sender: 'bot',
-          time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-        },
-      ]);
+      setMessages([createBotMessage(BOT_GREETING)]);
     };
 
     init();
   }, []);
 
-  // ====== CLICK SESSION: load 10 messages gần nhất ======
   const selectSession = async (sid: number) => {
     try {
       setSessionId(sid);
@@ -161,12 +157,7 @@ export function Chatbot() {
         setMessages(history);
       } else {
         setMessages([
-          {
-            id: Date.now(),
-            text: 'Session này chưa có tin nhắn. Bạn có thể bắt đầu chat 😊',
-            sender: 'bot',
-            time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-          },
+          createBotMessage('Session này chưa có tin nhắn. Bạn có thể bắt đầu chat 😊'),
         ]);
       }
     } catch (err) {
@@ -174,36 +165,21 @@ export function Chatbot() {
     }
   };
 
-  // ====== TẠO CHAT MỚI ======
   const createNewSession = async () => {
     try {
-      const sid = await createSession();
+      await createSession();
       await loadSessions();
 
-      setMessages([
-        {
-          id: Date.now(),
-          text: 'Xin chào! Tôi là HR Assistant, trợ lý ảo của hệ thống HRM. Tôi có thể giúp gì cho bạn hôm nay? 😊',
-          sender: 'bot',
-          time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-        },
-      ]);
-
-      // nếu muốn load history (thường sẽ rỗng)
-      // const history = await fetchChatHistory(sid);
-      // if (history?.length) setMessages(history);
-
+      setMessages([createBotMessage(BOT_GREETING)]);
     } catch (err) {
       console.error('Create new session lỗi:', err);
     }
   };
 
   const handleSendMessage = async () => {
-    if (!inputMessage.trim() || isTyping) return;
+    const userText = inputMessage.trim();
+    if (!userText || isTyping) return;
 
-    const userText = inputMessage;
-
-    // ✅ nếu sessionId null (do init chưa xong), tự tạo session ngay tại đây
     let sid = sessionId;
     if (!sid) {
       try {
@@ -213,31 +189,26 @@ export function Chatbot() {
         console.error('Không tạo được session khi gửi:', err);
         setMessages((prev) => [
           ...prev,
-          {
-            id: Date.now(),
-            text: '❌ Không tạo được session. Kiểm tra backend đang chạy chưa (http://localhost:8000).',
-            sender: 'bot',
-            time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-          },
+          createBotMessage(
+            '❌ Không tạo được session. Kiểm tra backend đang chạy chưa (https://chatbotfastapi-production-650d.up.railway.app).'
+          ),
         ]);
         return;
       }
     }
 
     const userMessage: Message = {
-      id: Date.now(),
+      id: makeId(),
       text: userText,
       sender: 'user',
-      time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+      time: getCurrentTime(),
     };
 
-    setMessages((prev) => [...prev, userMessage]);
-    setInputMessage('');
-    setIsTyping(true);
+    const loadingId = makeId();
 
-    const loadingId = Date.now() + 1;
     setMessages((prev) => [
       ...prev,
+      userMessage,
       {
         id: loadingId,
         text: 'Đang xử lý...',
@@ -246,8 +217,10 @@ export function Chatbot() {
       },
     ]);
 
+    setInputMessage('');
+    setIsTyping(true);
+
     try {
-      // ✅ GỌI BACKEND có session_id
       const data = await chatWithBot(userText, sid);
 
       setMessages((prev) =>
@@ -256,22 +229,22 @@ export function Chatbot() {
             ? {
               ...m,
               text: data.reply,
-              time: new Date().toLocaleTimeString('vi-VN', {
-                hour: '2-digit',
-                minute: '2-digit',
-              }),
+              time: getCurrentTime(),
             }
             : m
         )
       );
 
-      // refresh list session
       await loadSessions();
     } catch (err) {
-      setMessages((prev) =>
+setMessages((prev) =>
         prev.map((m) =>
           m.id === loadingId
-            ? { ...m, text: '❌ Không kết nối được server hoặc server lỗi' }
+            ? {
+              ...m,
+              text: '❌ Không kết nối được server hoặc server lỗi',
+              time: getCurrentTime(),
+            }
             : m
         )
       );
@@ -282,221 +255,316 @@ export function Chatbot() {
 
   const quickActions = [
     { text: 'Xem ngày nghỉ phép còn lại', icon: '📅' },
-    { text: 'Tạo đơn xin nghỉ phép', icon: '✍️' },
     { text: 'Xem bảng lương', icon: '💰' },
     { text: 'Quên chấm công - Bổ sung', icon: '⚠️' },
     { text: 'Kiểm tra chấm công', icon: '⏰' },
-    { text: 'Liên hệ HR', icon: '📞' },
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div>
-        <div className="flex items-center gap-3">
-          <div className="size-12 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-200">
-            <Bot className="size-6 text-white" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-3xl font-bold text-gray-900">HR Chatbot</h1>
-              <Badge className="bg-gradient-to-r from-green-500 to-emerald-500 text-white border-0">
-                <Sparkles className="size-3 mr-1" />
-                AI Powered
-              </Badge>
-              <Badge className="bg-gray-100 text-gray-700 border-0">
-                {sessionId ? `Session #${sessionId}` : (creatingSession ? 'Đang tạo session...' : 'Chưa có session')}
-              </Badge>
+      <Card className="border-slate-200 shadow-none">
+        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <div className="flex size-12 items-center justify-center rounded-2xl bg-slate-900 text-white">
+              <Bot className="size-6" />
             </div>
-            <p className="text-gray-500 mt-1">Trợ lý ảo hỗ trợ nhân viên 24/7</p>
-          </div>
-        </div>
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        {/* LEFT: SESSION LIST */}
-        <div className="lg:col-span-1">
-          <Card className="p-4 shadow-lg border-0 h-[650px] flex flex-col">
-            <Button onClick={createNewSession} className="w-full mb-4" disabled={creatingSession || isTyping}>
-              + Chat mới
-            </Button>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+                  HR Chatbot
+                </h1>
 
-            <div className="flex-1 overflow-y-auto space-y-2">
-              {sessions.map((s) => (
-                <div
-                  key={s.session_id}
-                  className={`w-full p-3 rounded-xl border transition-all flex items-center justify-between gap-2 ${sessionId === s.session_id
-                      ? 'bg-blue-100 border-blue-200'
-                      : 'bg-white hover:bg-gray-50 border-gray-100'
-                    }`}
+                <Badge className="rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-50">
+                  <Sparkles className="mr-1 size-3" />
+                  AI Powered
+                </Badge>
+
+                <Badge
+                  variant="outline"
+                  className="rounded-full border-slate-200 text-slate-600"
                 >
-                  <button
-                    onClick={() => selectSession(s.session_id)}
-                    className="flex-1 text-left"
-                  >
-                    <div className="text-sm font-medium line-clamp-1">
-                      {s.title?.trim() ? s.title : `Session #${s.session_id}`}
-                    </div>
-                    <div className="text-xs text-gray-500 line-clamp-1">
-                      {s.last_message?.trim() ? s.last_message : s.created_at}
-                    </div>
-                  </button>
+                  {sessionId
+                    ? `Session #${sessionId}`
+                    : creatingSession
+                      ? 'Đang tạo session...'
+                      : 'Chưa có session'}
+                </Badge>
+              </div>
 
-                  <button
-                    onClick={() => handleDeleteSession(s.session_id)}
-                    className="p-2 rounded-lg hover:bg-white/60"
-                    title="Xóa session"
-                    disabled={creatingSession || isTyping}
-                  >
-                    <Trash2 className="size-4 text-gray-500 hover:text-red-600" />
-                  </button>
-                </div>
-              ))}
-
+              <p className="text-sm text-slate-500">
+                Trợ lý ảo hỗ trợ nhân viên 24/7, giao diện gọn hơn và dễ dùng hơn.
+              </p>
             </div>
-          </Card>
+          </div>
         </div>
+      </Card>
 
-        {/* RIGHT: CHAT UI */}
-        <div className="lg:col-span-3">
-          <Card className="h-[650px] flex flex-col overflow-hidden shadow-xl border-0">
-            {/* Chat Header */}
-            <div className="p-5 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white relative overflow-hidden">
-              <div className="absolute inset-0 bg-grid-pattern opacity-10"></div>
-              <div className="relative z-10 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="size-12 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm shadow-lg">
-                    <Bot className="size-6" />
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
+        {/* Sidebar session */}
+        <Card className="h-[680px] overflow-hidden border-slate-200 shadow-none">
+          <div className="flex h-full flex-col">
+            <div className="border-b border-slate-200 p-4">
+              <Button
+                onClick={createNewSession}
+                className="h-11 w-full rounded-xl bg-slate-900 text-white hover:bg-slate-800"
+                disabled={creatingSession || isTyping}
+              >
+                <Plus className="mr-2 size-4" />
+                Chat mới
+              </Button>
+            </div>
+
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+              <div>
+                <p className="text-sm font-medium text-slate-900">Cuộc trò chuyện</p>
+<p className="text-xs text-slate-500">
+                  Chọn session để xem lại lịch sử
+                </p>
+              </div>
+              <Badge variant="outline" className="rounded-full">
+                {sessions.length}
+              </Badge>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3">
+              {sessions.length === 0 ? (
+                <div className="flex h-full items-center justify-center px-4 text-center">
+                  <div className="space-y-2">
+                    <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-slate-100">
+                      <Bot className="size-5 text-slate-500" />
+                    </div>
+                    <p className="text-sm font-medium text-slate-700">
+                      Chưa có cuộc trò chuyện nào
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Bấm “Chat mới” để bắt đầu.
+                    </p>
                   </div>
-                  <div>
-                    <h3 className="font-semibold text-lg">HR Assistant</h3>
-                    <div className="flex items-center gap-2 text-sm text-blue-100">
-                      <div className="size-2 bg-green-400 rounded-full animate-pulse"></div>
-                      <span>Đang hoạt động</span>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {sessions.map((s) => {
+                    const isActive = sessionId === s.session_id;
+
+                    return (
+                      <div
+                        key={s.session_id}
+                        className={`group rounded-2xl border transition-all ${isActive
+                            ? 'border-slate-300 bg-slate-100'
+                            : 'border-transparent hover:border-slate-200 hover:bg-slate-50'
+                          }`}
+                      >
+                        <div className="flex items-start gap-2 p-2">
+                          <button
+                            onClick={() => selectSession(s.session_id)}
+                            className="min-w-0 flex-1 rounded-xl px-2 py-2 text-left"
+                          >
+                            <div className="truncate text-sm font-medium text-slate-900">
+                              {s.title?.trim() ? s.title : `Session #${s.session_id}`}
+                            </div>
+
+                            <div className="mt-1 truncate text-xs text-slate-500">
+                              {s.last_message?.trim() ? s.last_message : s.created_at}
+                            </div>
+                          </button>
+
+                          <button
+                            onClick={() => handleDeleteSession(s.session_id)}
+                            className="rounded-xl p-2 text-slate-400 opacity-100 transition hover:bg-white hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+                            title="Xóa session"
+                            disabled={creatingSession || isTyping}
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+</div>
+              )}
+            </div>
+          </div>
+        </Card>
+
+        {/* Chat area */}
+        <Card className="h-[680px] overflow-hidden border-slate-200 shadow-none">
+          <div className="flex h-full flex-col">
+            {/* Chat header */}
+            <div className="border-b border-slate-200 bg-slate-50 px-5 py-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex size-10 items-center justify-center rounded-xl bg-blue-600 text-white">
+                    <Bot className="size-5" />
+                  </div>
+
+                  <div className="min-w-0">
+                    <h3 className="truncate font-semibold text-slate-900">
+                      HR Assistant
+                    </h3>
+                    <div className="flex items-center gap-2 text-xs text-slate-500">
+                      <span className="size-2 rounded-full bg-emerald-500" />
+                      Đang hoạt động
                     </div>
                   </div>
                 </div>
-                <div className="text-right">
-                  <div className="text-xs text-blue-100">Session</div>
-                  <div className="text-sm font-semibold">
-                    {sessionId ? `#${sessionId}` : (creatingSession ? 'Đang tạo...' : '...')}
-                  </div>
-                </div>
+
+                <Badge
+                  variant="outline"
+                  className="rounded-full border-slate-200 text-slate-600"
+                >
+                  {sessionId
+                    ? `#${sessionId}`
+                    : creatingSession
+                      ? 'Đang tạo...'
+                      : '...'}
+                </Badge>
               </div>
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-gradient-to-b from-gray-50 to-white">
-              {messages.map((message) => (
-                <div
-                  key={message.id}
-                  className={`flex gap-3 animate-fadeIn ${message.sender === 'user' ? 'flex-row-reverse' : ''}`}
-                >
-                  <div
-                    className={`size-10 shrink-0 rounded-xl flex items-center justify-center shadow-md ${message.sender === 'bot'
-                      ? 'bg-gradient-to-br from-blue-500 to-indigo-600 text-white'
-                      : 'bg-gradient-to-br from-gray-600 to-gray-700 text-white'
-                      }`}
-                  >
-                    {message.sender === 'bot' ? <Bot className="size-5" /> : <User className="size-5" />}
-                  </div>
-                  <div className={`flex-1 ${message.sender === 'user' ? 'flex justify-end' : ''}`}>
+            <div className="flex-1 overflow-y-auto bg-slate-50/70 px-4 py-5 sm:px-6">
+              <div className="space-y-4">
+                {messages.map((message) => {
+                  const isUser = message.sender === 'user';
+                  const isLoadingMessage =
+                    message.sender === 'bot' && message.text === 'Đang xử lý...';
+
+                  return (
                     <div
-                      className={`max-w-md p-4 rounded-2xl shadow-md ${message.sender === 'bot'
-                        ? 'bg-white border border-gray-100'
-                        : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white'
+                      key={message.id}
+                      className={`flex items-end gap-3 animate-fadeIn ${isUser ? 'justify-end' : 'justify-start'
                         }`}
                     >
-                      <p className="text-sm leading-relaxed whitespace-pre-line">{message.text}</p>
+                      {!isUser && (
+                        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-slate-700 ring-1 ring-slate-200">
+                          <Bot className="size-4" />
+                        </div>
+                      )}
+
                       <div
-                        className={`flex items-center gap-1 text-xs mt-2 ${message.sender === 'bot' ? 'text-gray-400' : 'text-blue-100'
+                        className={`max-w-[85%] rounded-2xl px-4 py-3 sm:max-w-[72%] ${isUser
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-white text-slate-800 ring-1 ring-slate-200'
                           }`}
                       >
-                        <Clock className="size-3" />
-                        <span>{message.time}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
+                        {isLoadingMessage ? (
+                          <div className="flex items-center gap-1 py-1">
+                            <span
+className="size-2 rounded-full bg-slate-400 animate-bounce"
+                              style={{ animationDelay: '0s' }}
+                            />
+                            <span
+                              className="size-2 rounded-full bg-slate-400 animate-bounce"
+                              style={{ animationDelay: '0.15s' }}
+                            />
+                            <span
+                              className="size-2 rounded-full bg-slate-400 animate-bounce"
+                              style={{ animationDelay: '0.3s' }}
+                            />
+                          </div>
+                        ) : (
+                          <p className="whitespace-pre-line text-sm leading-6">
+                            {message.text}
+                          </p>
+                        )}
 
-              {/* Typing Indicator */}
-              {isTyping && (
-                <div className="flex gap-3 animate-fadeIn">
-                  <div className="size-10 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md">
-                    <Bot className="size-5" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="max-w-md p-4 rounded-2xl bg-white border border-gray-100 shadow-md">
-                      <div className="flex gap-1">
-                        <div className="size-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0s' }}></div>
-                        <div className="size-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
-                        <div className="size-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.4s' }}></div>
+                        {message.time && (
+                          <div
+                            className={`mt-2 flex items-center gap-1 text-[11px] ${isUser ? 'text-blue-100' : 'text-slate-400'
+                              }`}
+                          >
+                            <Clock className="size-3" />
+                            <span>{message.time}</span>
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  </div>
-                </div>
-              )}
 
-              <div ref={messagesEndRef} />
+                      {isUser && (
+                        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white">
+                          <User className="size-4" />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                <div ref={messagesEndRef} />
+              </div>
             </div>
 
             {/* Input */}
-            <div className="p-4 bg-white border-t border-gray-100">
-              <div className="flex gap-3">
-                <Input
-                  value={inputMessage}
-                  onChange={(e) => setInputMessage(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-                  placeholder="Nhập tin nhắn của bạn..."
-                  className="flex-1 h-12 border-2 focus:border-blue-600 transition-all"
-                  disabled={isTyping || creatingSession}
-                />
-                <Button
-                  onClick={handleSendMessage}
-                  disabled={isTyping || creatingSession || !inputMessage.trim()}
-                  className="h-12 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-lg shadow-blue-200 transition-all hover:scale-105"
-                >
-                  <Send className="size-5" />
-                </Button>
+            <div className="border-t border-slate-200 bg-white p-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={inputMessage}
+                    onChange={(e) => setInputMessage(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
+                    placeholder="Nhập tin nhắn của bạn..."
+                    className="h-11 flex-1 border-0 bg-transparent px-3 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                    disabled={isTyping || creatingSession}
+                  />
+
+                  <Button
+                    onClick={handleSendMessage}
+                    disabled={isTyping || creatingSession || !inputMessage.trim()}
+                    size="icon"
+                    className="h-11 w-11 rounded-xl bg-blue-600 text-white hover:bg-blue-700"
+                  >
+                    <Send className="size-4" />
+                  </Button>
+                </div>
               </div>
             </div>
-          </Card>
-        </div>
+          </div>
+        </Card>
       </div>
 
       {/* Quick actions */}
-      <Card className="p-6 shadow-lg border-0">
-        <div className="flex items-center gap-2 mb-4">
-          <Sparkles className="size-5 text-blue-600" />
-          <h3 className="font-semibold text-lg">Thao tác nhanh</h3>
+<Card className="border-slate-200 p-5 shadow-none">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <div className="flex size-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+              <Sparkles className="size-4" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-slate-900">Thao tác nhanh</h3>
+              <p className="text-xs text-slate-500">Bấm để điền sẵn nội dung chat</p>
+            </div>
+          </div>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {quickActions.map((action, index) => (
-            <Button
+            <button
               key={index}
-              variant="outline"
+              type="button"
               onClick={() => setInputMessage(action.text)}
+              className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left transition hover:border-blue-200 hover:bg-blue-50"
             >
-              {action.icon} {action.text}
-            </Button>
+              <span className="text-lg">{action.icon}</span>
+              <span className="text-sm font-medium text-slate-700">{action.text}</span>
+            </button>
           ))}
         </div>
       </Card>
 
       <style>{`
         @keyframes fadeIn {
-          from { opacity: 0; transform: translateY(10px); }
-          to { opacity: 1; transform: translateY(0); }
+          from {
+            opacity: 0;
+            transform: translateY(8px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
         }
+
         .animate-fadeIn {
-          animation: fadeIn 0.3s ease-out;
-        }
-        .bg-grid-pattern {
-          background-image: 
-            linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px);
-          background-size: 20px 20px;
+          animation: fadeIn 0.25s ease-out;
         }
       `}</style>
     </div>

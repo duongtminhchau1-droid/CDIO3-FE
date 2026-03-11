@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { LogIn, Mail, Lock, Eye, EyeOff, Sparkles, Shield } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -21,6 +21,7 @@ type Particle = {
 export function Login({ onLogin }: LoginProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedRole, setSelectedRole] = useState<'admin' | 'employee' | null>(null);
@@ -36,49 +37,52 @@ export function Login({ onLogin }: LoginProps) {
     }));
     setParticles(generated);
   }, []);
+  useEffect(() => {
+  console.log("ENV:", process.env.NEXT_PUBLIC_API_BASE);
+}, []);
 
   const handleLogin = async (e: React.FormEvent) => {
   e.preventDefault();
-
   if (!email || !password) return;
 
   setIsLoading(true);
 
+  const API_ORIGIN = (process.env.NEXT_PUBLIC_API_BASE || "").replace(/\/$/, "");
+  if (!API_ORIGIN) {
+    alert("Thiếu NEXT_PUBLIC_API_BASE trong .env.local");
+    setIsLoading(false);
+    return;
+  }
+
   try {
-    const response = await fetch(
-      "https://localhost:7258/api/admin/auth/login",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          username: email,
-          password: password,
-        }),
-      }
-    );
+    const res = await fetch(`${API_ORIGIN}/api/admin/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: email, password }),
+    });
 
-    if (!response.ok) {
-      throw new Error("Login failed");
+    const text = await res.text(); // tránh lỗi Unexpected token "<"
+    const data = text ? JSON.parse(text) : null;
+
+    if (!res.ok) {
+      console.error("Login failed:", res.status, data);
+      alert(data?.message ?? "Sai tài khoản hoặc mật khẩu");
+      return;
     }
-
-    const data = await response.json();
 
     console.log("Login success:", data);
-    // Lưu token nếu backend trả JWT
-    localStorage.setItem("token", data.token);
 
-    // Điều hướng theo role (backend nên trả role)
-    if (data.role === "ADMIN") {
-      onLogin("admin");
-    } else {
-      onLogin("employee");
+    if (!data?.token) {
+      alert("Đăng nhập OK nhưng không có token");
+      return;
     }
 
-  } catch (error) {
-    console.error(error);
-    alert("Sai tài khoản hoặc mật khẩu");
+    localStorage.setItem("token", data.token);
+
+    onLogin(data?.role === "ADMIN" ? "admin" : "employee");
+  } catch (err) {
+    console.error(err);
+    alert("Không kết nối được server");
   } finally {
     setIsLoading(false);
   }
@@ -87,7 +91,6 @@ export function Login({ onLogin }: LoginProps) {
   const handleQuickLogin = (role: 'admin' | 'employee') => {
     setSelectedRole(role);
     setIsLoading(true);
-
     setTimeout(() => {
       onLogin(role);
     }, 600);
@@ -131,11 +134,11 @@ export function Login({ onLogin }: LoginProps) {
           <div className="hidden md:flex flex-col justify-center p-12 bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 text-white relative overflow-hidden">
             <div className="absolute inset-0 bg-grid-pattern opacity-10"></div>
 
-            {/* Logo */}
             <div className="relative z-10">
               <div className="size-24 bg-white/20 rounded-3xl flex items-center justify-center text-white text-4xl font-bold shadow-2xl shadow-black/20 backdrop-blur-sm mb-6 animate-float">
                 <Sparkles className="size-12" />
               </div>
+
               <h1 className="text-5xl font-bold mb-4 drop-shadow-lg">HRM System</h1>
               <p className="text-xl text-blue-100 mb-8 leading-relaxed">
                 Hệ thống quản lý nhân sự
@@ -143,7 +146,6 @@ export function Login({ onLogin }: LoginProps) {
                 thông minh và hiện đại
               </p>
 
-              {/* Features */}
               <div className="space-y-4">
                 <div className="flex items-start gap-3 bg-white/10 rounded-xl p-4 backdrop-blur-sm">
                   <div className="size-10 bg-white/20 rounded-lg flex items-center justify-center shrink-0">
@@ -154,6 +156,7 @@ export function Login({ onLogin }: LoginProps) {
                     <p className="text-sm text-blue-100">Mã hóa dữ liệu end-to-end</p>
                   </div>
                 </div>
+
                 <div className="flex items-start gap-3 bg-white/10 rounded-xl p-4 backdrop-blur-sm">
                   <div className="size-10 bg-white/20 rounded-lg flex items-center justify-center shrink-0">
                     <Sparkles className="size-6" />
@@ -169,7 +172,6 @@ export function Login({ onLogin }: LoginProps) {
 
           {/* Right Side - Login Form */}
           <div className="p-8 md:p-12 flex flex-col justify-center">
-            {/* Mobile Logo */}
             <div className="md:hidden flex flex-col items-center mb-8">
               <div className="size-20 bg-gradient-to-br from-blue-600 to-purple-600 rounded-2xl flex items-center justify-center text-white shadow-lg mb-4">
                 <Sparkles className="size-10" />
@@ -188,17 +190,19 @@ export function Login({ onLogin }: LoginProps) {
                 <button
                   onClick={() => handleQuickLogin('admin')}
                   disabled={isLoading}
-                  className={`group relative p-6 rounded-2xl border-2 transition-all duration-300 ${selectedRole === 'admin'
+                  className={`group relative p-6 rounded-2xl border-2 transition-all duration-300 ${
+                    selectedRole === 'admin'
                       ? 'border-blue-600 bg-blue-50 scale-95'
                       : 'border-gray-200 hover:border-blue-300 hover:shadow-lg'
-                    } ${isLoading && selectedRole !== 'admin' ? 'opacity-50' : ''}`}
+                  } ${isLoading && selectedRole !== 'admin' ? 'opacity-50' : ''}`}
                 >
                   <div className="flex flex-col items-center gap-3">
                     <div
-                      className={`size-16 rounded-2xl flex items-center justify-center text-2xl transition-all duration-300 ${selectedRole === 'admin'
+                      className={`size-16 rounded-2xl flex items-center justify-center text-2xl transition-all duration-300 ${
+                        selectedRole === 'admin'
                           ? 'bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg'
                           : 'bg-gradient-to-br from-blue-400 to-indigo-500 group-hover:scale-110 group-hover:shadow-md'
-                        }`}
+                      }`}
                     >
                       👨‍💼
                     </div>
@@ -207,9 +211,10 @@ export function Login({ onLogin }: LoginProps) {
                       <p className="text-xs text-gray-500">HR Manager</p>
                     </div>
                   </div>
+
                   {isLoading && selectedRole === 'admin' && (
                     <div className="absolute inset-0 flex items-center justify-center bg-white/80 rounded-2xl backdrop-blur-sm">
-                      <div className="animate-spin rounded-full size-8 border-3 border-blue-600 border-t-transparent"></div>
+                      <div className="animate-spin rounded-full size-8 border-2 border-blue-600 border-t-transparent"></div>
                     </div>
                   )}
                 </button>
@@ -217,17 +222,19 @@ export function Login({ onLogin }: LoginProps) {
                 <button
                   onClick={() => handleQuickLogin('employee')}
                   disabled={isLoading}
-                  className={`group relative p-6 rounded-2xl border-2 transition-all duration-300 ${selectedRole === 'employee'
+                  className={`group relative p-6 rounded-2xl border-2 transition-all duration-300 ${
+                    selectedRole === 'employee'
                       ? 'border-green-600 bg-green-50 scale-95'
                       : 'border-gray-200 hover:border-green-300 hover:shadow-lg'
-                    } ${isLoading && selectedRole !== 'employee' ? 'opacity-50' : ''}`}
+                  } ${isLoading && selectedRole !== 'employee' ? 'opacity-50' : ''}`}
                 >
                   <div className="flex flex-col items-center gap-3">
                     <div
-                      className={`size-16 rounded-2xl flex items-center justify-center text-2xl transition-all duration-300 ${selectedRole === 'employee'
+                      className={`size-16 rounded-2xl flex items-center justify-center text-2xl transition-all duration-300 ${
+                        selectedRole === 'employee'
                           ? 'bg-gradient-to-br from-green-500 to-emerald-600 shadow-lg'
                           : 'bg-gradient-to-br from-green-400 to-emerald-500 group-hover:scale-110 group-hover:shadow-md'
-                        }`}
+                      }`}
                     >
                       👤
                     </div>
@@ -236,9 +243,10 @@ export function Login({ onLogin }: LoginProps) {
                       <p className="text-xs text-gray-500">Employee</p>
                     </div>
                   </div>
+
                   {isLoading && selectedRole === 'employee' && (
                     <div className="absolute inset-0 flex items-center justify-center bg-white/80 rounded-2xl backdrop-blur-sm">
-                      <div className="animate-spin rounded-full size-8 border-3 border-green-600 border-t-transparent"></div>
+                      <div className="animate-spin rounded-full size-8 border-2 border-green-600 border-t-transparent"></div>
                     </div>
                   )}
                 </button>
@@ -256,7 +264,6 @@ export function Login({ onLogin }: LoginProps) {
 
               {/* Login Form */}
               <form onSubmit={handleLogin} className="space-y-5">
-                {/* Email */}
                 <div className="space-y-2">
                   <Label htmlFor="email" className="text-gray-700">
                     Email
@@ -275,7 +282,6 @@ export function Login({ onLogin }: LoginProps) {
                   </div>
                 </div>
 
-                {/* Password */}
                 <div className="space-y-2">
                   <Label htmlFor="password" className="text-gray-700">
                     Mật khẩu
@@ -302,30 +308,22 @@ export function Login({ onLogin }: LoginProps) {
                   </div>
                 </div>
 
-                {/* Remember & Forgot */}
                 <div className="flex items-center justify-between text-sm">
                   <label className="flex items-center gap-2 cursor-pointer group">
-                    <input
-                      type="checkbox"
-                      className="rounded border-gray-300 text-blue-600 focus:ring-blue-600"
-                    />
+                    <input type="checkbox" className="rounded border-gray-300 text-blue-600 focus:ring-blue-600" />
                     <span className="text-gray-600 group-hover:text-gray-900">Ghi nhớ</span>
                   </label>
-                  <a
-                    href="#"
-                    className="text-blue-600 hover:text-blue-700 font-medium hover:underline"
-                  >
+                  <a href="#" className="text-blue-600 hover:text-blue-700 font-medium hover:underline">
                     Quên mật khẩu?
                   </a>
                 </div>
 
-                {/* Submit Button */}
                 <Button
                   type="submit"
                   className="w-full h-12 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:via-indigo-700 hover:to-purple-700 shadow-xl shadow-blue-200 text-base font-semibold transition-all hover:scale-[1.02]"
                   disabled={isLoading}
                 >
-                  {isLoading && !selectedRole ? (
+                  {isLoading ? (
                     <>
                       <div className="animate-spin rounded-full size-5 border-2 border-white border-t-transparent mr-2"></div>
                       Đang đăng nhập...
@@ -339,7 +337,6 @@ export function Login({ onLogin }: LoginProps) {
                 </Button>
               </form>
 
-              {/* Demo Info */}
               <div className="mt-6 p-4 bg-gradient-to-r from-blue-50 to-purple-50 rounded-xl border border-blue-100">
                 <p className="text-xs font-semibold text-blue-900 mb-2 flex items-center gap-1">
                   <Shield className="size-3" />
@@ -356,10 +353,7 @@ export function Login({ onLogin }: LoginProps) {
               </div>
             </div>
 
-            {/* Footer */}
-            <div className="mt-8 text-center text-xs text-gray-500">
-              © 2026 HRM System. All rights reserved.
-            </div>
+            <div className="mt-8 text-center text-xs text-gray-500">© 2026 HRM System. All rights reserved.</div>
           </div>
         </div>
       </Card>
@@ -371,11 +365,9 @@ export function Login({ onLogin }: LoginProps) {
           50% { transform: translateY(-10px) translateX(-10px); }
           75% { transform: translateY(-15px) translateX(5px); }
         }
-        .animate-float {
-          animation: float 8s ease-in-out infinite;
-        }
+        .animate-float { animation: float 8s ease-in-out infinite; }
         .bg-grid-pattern {
-          background-image: 
+          background-image:
             linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px),
             linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px);
           background-size: 50px 50px;

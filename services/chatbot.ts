@@ -1,8 +1,8 @@
 // services/chatbot.ts
-export const API_BASE = 'http://localhost:8000';
+export const API_BASE = 'https://chatbotfastapi-production-650d.up.railway.app';
 
 export async function chatWithBot(message: string, session_id: number) {
-  const res = await fetch(`${API_BASE}/chat`, {
+  const res = await fetch(`${API_BASE}/chat_nl2sql`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, session_id }),

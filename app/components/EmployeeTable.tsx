@@ -77,7 +77,7 @@ interface EmployeeUpdateApi {
 }
 
 /** ==== Config API ==== */
-const API_BASE = 'https://localhost:7258';
+const API_BASE = 'https://cdio3-cs-production.up.railway.app';
 
 /** Token lấy từ localStorage (đổi key nếu dự án bạn khác) */
 function getToken(): string | null {
